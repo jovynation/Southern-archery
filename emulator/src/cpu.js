@@ -58,6 +58,14 @@ export class CPU {
     this.irqLine = false;
     this.mulHi = 0; this.mulLo = 0;
     this.undefinedCount = 0;
+    // Idle-loop detection (see idleCheck).
+    this.idleTarget = -1;
+    this.idleRegs = new Int32Array(16);
+    this.idleFlags = 0;
+    this.idleHits = 0;
+    this.storeSeen = false;
+    this.volatileRead = false;
+    this.idleSkipping = true;
     this.armTable = new Array(4096);
     this.thumbTable = new Array(1024);
     this.buildArmTable();
@@ -199,6 +207,29 @@ export class CPU {
     this.gba.hle.swi(n);
   }
 
+  // Called on short backward branches. If the loop body made no stores, read
+  // no free-running counters, and left every register unchanged since the
+  // last time through, it cannot make progress until an interrupt, DMA or
+  // timer event changes memory, so jump straight to the next scheduled event.
+  idleCheck(target) {
+    const r = this.r, s = this.idleRegs;
+    const flags = (this.N << 3) | (this.Z << 2) | (this.C << 1) | this.V;
+    let idle = this.idleSkipping && target === this.idleTarget && !this.storeSeen && !this.volatileRead && flags === this.idleFlags;
+    if (idle) {
+      for (let i = 0; i < 15; i++) if (s[i] !== r[i]) { idle = false; break; }
+    }
+    this.storeSeen = false;
+    this.volatileRead = false;
+    if (idle) {
+      if (++this.idleHits >= 2 && this.cycles < this.target) this.cycles = this.target;
+      return;
+    }
+    this.idleTarget = target;
+    s.set(r);
+    this.idleFlags = flags;
+    this.idleHits = 0;
+  }
+
   branchTo(addr) {
     this.pc = this.T ? (addr & ~1) >>> 0 : (addr & ~3) >>> 0;
     this.cycles += 2;
@@ -285,8 +316,10 @@ export class CPU {
   }
 
   armB(op) {
+    const off = (op << 8) >> 6;
     if (op & 0x01000000) this.r[14] = this.pc;
-    this.pc = ((this.r[15] + ((op << 8) >> 6)) & ~3) >>> 0;
+    else if (off < 0 && off >= -64) this.idleCheck(((this.r[15] + off) & ~3) >>> 0);
+    this.pc = ((this.r[15] + off) & ~3) >>> 0;
     this.cycles += 2;
   }
 
@@ -930,13 +963,19 @@ export class CPU {
 
   tBcond(op) {
     if (this.cond((op >>> 8) & 0xf)) {
-      this.pc = ((this.r[15] + (((op & 0xff) << 24) >> 23)) & ~1) >>> 0;
+      const off = ((op & 0xff) << 24) >> 23;
+      const target = ((this.r[15] + off) & ~1) >>> 0;
+      if (off < 0 && off >= -32) this.idleCheck(target);
+      this.pc = target;
       this.cycles += 2;
     }
   }
 
   tB(op) {
-    this.pc = ((this.r[15] + (((op & 0x7ff) << 21) >> 20)) & ~1) >>> 0;
+    const off = ((op & 0x7ff) << 21) >> 20;
+    const target = ((this.r[15] + off) & ~1) >>> 0;
+    if (off < 0 && off >= -32) this.idleCheck(target);
+    this.pc = target;
     this.cycles += 2;
   }
 

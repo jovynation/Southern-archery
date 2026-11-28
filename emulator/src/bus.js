@@ -261,6 +261,7 @@ export class Bus {
   // --------------------------------------------------------------- writes --
   write8(addr, val) {
     const region = addr >>> 24;
+    this.gba.cpu.storeSeen = true;
     this.gba.cpu.cycles += this.dataCost16[region];
     switch (region) {
       case 0x2: this.ewram[addr & 0x3ffff] = val; break;
@@ -290,6 +291,7 @@ export class Bus {
 
   write16(addr, val) {
     const region = addr >>> 24;
+    this.gba.cpu.storeSeen = true;
     this.gba.cpu.cycles += this.dataCost16[region];
     switch (region) {
       case 0x2: this.ewram16[(addr & 0x3ffff) >> 1] = val; break;
@@ -317,6 +319,7 @@ export class Bus {
 
   write32(addr, val) {
     const region = addr >>> 24;
+    this.gba.cpu.storeSeen = true;
     this.gba.cpu.cycles += this.dataCost32[region];
     switch (region) {
       case 0x2: this.ewram32[(addr & 0x3ffff) >> 2] = val; break;

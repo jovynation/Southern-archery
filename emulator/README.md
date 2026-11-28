@@ -70,6 +70,34 @@ Results at the time of writing: all of jsmolka's arm, thumb, memory, bios and
 save suites pass, as do the 50,000 randomized FuzzARM tests and every
 ARMWrestler page.
 
+Pokémon Emerald (USA/Europe) was played headlessly from power-on through the
+intro, naming, the moving truck, Littleroot Town, setting the wall clock (RTC),
+meeting the rival, Route 101, choosing a starter, the first battle and
+Professor Birch's lab. An in-game save was written to flash, and after a cold
+boot from that save file, Continue resumed the game.
+
+### Playing a game from a script
+
+`test/drive.mjs` runs a game headlessly from a list of steps, which is handy for
+reproducing a bug report:
+
+```sh
+node test/drive.mjs game.gba out/ "wait 700; START 300; A*4 60; shot title; hold UP 32; state s1"
+node test/drive.mjs game.gba out/ "talk; pos here; shot after" --load=out/s1.state
+```
+
+`shot` writes a PNG, `state` a save state, and `battery` the save memory. `pos`
+and `talk` read Pokémon Emerald's RAM: `pos` prints the player's map position
+and `talk` presses A until the current cutscene ends.
+
+### Performance
+
+Emerald waits for VBlank in a busy loop instead of halting, so the CPU detects
+idle loops: a short backward branch whose body made no stores, read no timer
+counters, and left every register unchanged jumps straight to the next hardware
+event. Headless, Emerald's overworld runs at about 400 fps on a server core;
+the browser page holds a steady 60 fps.
+
 ### Layout
 
 ```

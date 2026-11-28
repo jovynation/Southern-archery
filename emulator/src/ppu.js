@@ -55,6 +55,9 @@ export class PPU {
     this.affX = new Int32Array(2);
     this.affY = new Int32Array(2);
     this.order = new Int32Array(4);
+    this.tileBuf = new Int32Array(31 * 8 + 8);
+    this.emptyLine = new Int32Array(240).fill(-1);
+    this.anySemi = false;
     this.reset();
   }
 
@@ -153,6 +156,7 @@ export class PPU {
 
     this.objColor.fill(-1);
     this.objWin.fill(0);
+    this.anySemi = false;
     if (dispcnt & 0x1000) this.renderSprites(y, mode, dispcnt);
 
     const winOn = (dispcnt & 0xe000) !== 0;
@@ -175,17 +179,44 @@ export class PPU {
     const pal = this.bus.pal16;
     const backdrop = pal[0] & 0x7fff;
     const bg = this.bg, objColor = this.objColor, objPrio = this.objPrio, objSemi = this.objSemi, win = this.win;
+    const empty = this.emptyLine;
+    // Layers in priority order, padded with an always-transparent line.
+    const n0 = count > 0 ? order[0] : 0, n1 = count > 1 ? order[1] : 0, n2 = count > 2 ? order[2] : 0, n3 = count > 3 ? order[3] : 0;
+    const L0 = count > 0 ? bg[n0] : empty, L1 = count > 1 ? bg[n1] : empty;
+    const L2 = count > 2 ? bg[n2] : empty, L3 = count > 3 ? bg[n3] : empty;
+    const P0 = prio[n0], P1 = prio[n1], P2 = prio[n2], P3 = prio[n3];
 
+    if (!winOn && blendMode === 0 && !this.anySemi) {
+      // Fast path: only the topmost opaque pixel matters.
+      for (let x = 0; x < 240; x++) {
+        let c, p, v;
+        if ((v = L0[x]) >= 0) { c = v; p = P0; }
+        else if ((v = L1[x]) >= 0) { c = v; p = P1; }
+        else if ((v = L2[x]) >= 0) { c = v; p = P2; }
+        else if ((v = L3[x]) >= 0) { c = v; p = P3; }
+        else { c = backdrop; p = 4; }
+        const oc = objColor[x];
+        if (oc >= 0 && objPrio[x] <= p) c = oc;
+        out[base + x] = lut[c];
+      }
+      this.advanceAffine();
+      return;
+    }
+
+    const m0 = 1 << n0, m1 = 1 << n1, m2 = 1 << n2, m3 = 1 << n3;
     for (let x = 0; x < 240; x++) {
       const w = winOn ? win[x] : 0x3f;
       let c1 = backdrop, l1 = 5, p1 = 4, c2 = backdrop, l2 = 5, p2 = 4;
-      for (let k = 0; k < count; k++) {
-        const n = order[k];
-        if (!(w & (1 << n))) continue;
-        const c = bg[n][x];
-        if (c < 0) continue;
-        if (l1 === 5) { c1 = c; l1 = n; p1 = prio[n]; }
-        else { c2 = c; l2 = n; p2 = prio[n]; break; }
+      let found = 0, v;
+      if ((w & m0) && (v = L0[x]) >= 0) { c1 = v; l1 = n0; p1 = P0; found = 1; }
+      if ((w & m1) && (v = L1[x]) >= 0) {
+        if (!found) { c1 = v; l1 = n1; p1 = P1; found = 1; } else { c2 = v; l2 = n1; p2 = P1; found = 2; }
+      }
+      if (found < 2 && (w & m2) && (v = L2[x]) >= 0) {
+        if (!found) { c1 = v; l1 = n2; p1 = P2; found = 1; } else { c2 = v; l2 = n2; p2 = P2; found = 2; }
+      }
+      if (found < 2 && (w & m3) && (v = L3[x]) >= 0) {
+        if (!found) { c1 = v; l1 = n3; p1 = P3; } else { c2 = v; l2 = n3; p2 = P3; }
       }
       const oc = objColor[x];
       let semi = false;
@@ -237,35 +268,41 @@ export class PPU {
     let rowBase = screenBase + (((yy >> 3) & 31) << 6);
     if (yy >= 256) rowBase += size === 3 ? 0x1000 : 0x800;
     const py = yy & 7;
-    let x = 0;
-    while (x < 240) {
-      const sx = (x + hofs) & wMask;
+    const vram32 = this.bus.vram32;
+    const tmp = this.tileBuf;
+    const firstTile = hofs >> 3;
+    // Decode 31 whole tiles (248 px) into a scratch row, then copy the visible 240.
+    for (let t = 0; t < 31; t++) {
+      const sx = ((firstTile + t) << 3) & wMask;
       let addr = rowBase + (((sx >> 3) & 31) << 1);
       if (sx >= 256) addr += 0x800;
       const entry = vram16[(addr & 0xffff) >> 1];
       const tile = entry & 0x3ff;
       const hflip = entry & 0x400;
       const ty = (entry & 0x800) ? 7 - py : py;
-      let px = sx & 7;
+      const o = t << 3;
       if (c256) {
         const tAddr = charBase + (tile << 6) + (ty << 3);
-        for (; px < 8 && x < 240; px++, x++) {
-          const a = tAddr + (hflip ? 7 - px : px);
-          const idx = a < 0x10000 ? vram[a] : 0;
-          line[x] = idx ? pal[idx] & 0x7fff : -1;
+        const w0 = tAddr < 0x10000 ? vram32[tAddr >> 2] : 0;
+        const w1 = tAddr < 0x10000 ? vram32[(tAddr >> 2) + 1] : 0;
+        if ((w0 | w1) === 0) { tmp.fill(-1, o, o + 8); continue; }
+        for (let i = 0; i < 8; i++) {
+          const idx = (i < 4 ? w0 >>> (i << 3) : w1 >>> ((i - 4) << 3)) & 0xff;
+          tmp[o + (hflip ? 7 - i : i)] = idx ? pal[idx] & 0x7fff : -1;
         }
       } else {
         const tAddr = charBase + (tile << 5) + (ty << 2);
-        const palBase = (entry >> 12) << 4;
-        for (; px < 8 && x < 240; px++, x++) {
-          const tx = hflip ? 7 - px : px;
-          const a = tAddr + (tx >> 1);
-          const b = a < 0x10000 ? vram[a] : 0;
-          const idx = (tx & 1) ? b >> 4 : b & 15;
-          line[x] = idx ? pal[palBase + idx] & 0x7fff : -1;
+        const w = tAddr < 0x10000 ? vram32[tAddr >> 2] : 0;
+        if (w === 0) { tmp.fill(-1, o, o + 8); continue; }
+        const pb = (entry >> 12) << 4;
+        if (hflip) {
+          for (let i = 0; i < 8; i++) { const idx = (w >>> (i << 2)) & 15; tmp[o + 7 - i] = idx ? pal[pb + idx] & 0x7fff : -1; }
+        } else {
+          for (let i = 0; i < 8; i++) { const idx = (w >>> (i << 2)) & 15; tmp[o + i] = idx ? pal[pb + idx] & 0x7fff : -1; }
         }
       }
     }
+    line.set(tmp.subarray(hofs & 7, (hofs & 7) + 240));
   }
 
   renderAffine(n) {
@@ -388,6 +425,7 @@ export class PPU {
           objColor[px] = color;
           objPrio[px] = prio;
           objSemi[px] = semi;
+          if (semi) this.anySemi = true;
         }
       }
     }

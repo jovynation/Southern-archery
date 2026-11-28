@@ -123,10 +123,10 @@ export class GBA {
       case 0x0d2: return this.dma.readCtrl(2);
       case 0x0de: return this.dma.readCtrl(3);
       case 0x0b8: case 0x0c4: case 0x0d0: case 0x0dc: return 0;
-      case 0x100: return this.timers.read(0);
-      case 0x104: return this.timers.read(1);
-      case 0x108: return this.timers.read(2);
-      case 0x10c: return this.timers.read(3);
+      case 0x100: this.cpu.volatileRead = true; return this.timers.read(0);
+      case 0x104: this.cpu.volatileRead = true; return this.timers.read(1);
+      case 0x108: this.cpu.volatileRead = true; return this.timers.read(2);
+      case 0x10c: this.cpu.volatileRead = true; return this.timers.read(3);
       case 0x102: return this.timers.ctrl[0];
       case 0x106: return this.timers.ctrl[1];
       case 0x10a: return this.timers.ctrl[2];
