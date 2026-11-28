@@ -4,6 +4,7 @@ import * as store from './storage.js';
 import { makeZip, readZip, isZip } from './zip.js';
 import { bindTouchControls } from './touch.js';
 import { saveState, loadState } from '../src/state.js';
+import { BagEditor } from '../src/pokemon.js';
 
 const $ = (id) => document.getElementById(id);
 const FRAME_MS = (1000 * CYCLES_PER_FRAME) / CLOCK;
@@ -37,6 +38,7 @@ let acc = 0;
 let fps = 0, fpsFrames = 0, fpsTime = performance.now();
 let pendingImport = null;
 let pendingResume = null; // auto state offered on the resume card
+let bagEditor = null;
 let downloadsCap = null;
 
 if (window.claude && typeof window.claude.use === 'function') {
@@ -107,7 +109,7 @@ const KEYMAP = {
   Backspace: 'SELECT', ShiftRight: 'SELECT',
 };
 
-function sheetOpen() { return !$('sheet').hidden; }
+function sheetOpen() { return !$('sheet').hidden || !$('bag-sheet').hidden; }
 
 window.addEventListener('keydown', (e) => {
   if (e.code === 'Escape') { e.preventDefault(); toggleSheet(); return; }
@@ -302,6 +304,11 @@ function updateGameInfo(name) {
   $('info-save').textContent = SAVE_LABELS[c.saveType] || c.saveType;
   $('info-rtc').textContent = c.hasRtc ? "Real-time clock, set from this device's time" : 'None';
   for (const id of ['btn-pause', 'btn-ff', 'btn-reset', 'btn-export', 'btn-import', 'btn-state-save', 'btn-state-load']) $(id).disabled = false;
+  bagEditor = new BagEditor(gba);
+  $('btn-bag').disabled = !bagEditor.supported;
+  $('bag-note').textContent = bagEditor.supported
+    ? `Change item quantities and money in ${bagEditor.profile.name}.${bagEditor.profile.tested ? '' : ' This game hasn’t been tested with the editor yet.'}`
+    : 'Works with the English versions of Pokémon Ruby, Sapphire, Emerald, FireRed and LeafGreen.';
 }
 
 $('btn-load').addEventListener('click', () => { audio.init(); $('rom-input').click(); });
@@ -553,10 +560,14 @@ function closeSheet() {
   $('import-confirm').hidden = true;
   $('diag').hidden = true;
 }
-function toggleSheet() { if (sheetOpen()) closeSheet(); else openSheet(); }
+function toggleSheet() {
+  if (bagOpen()) closeBag();
+  else if (sheetOpen()) closeSheet();
+  else openSheet();
+}
 $('btn-menu').addEventListener('click', openSheet);
 $('btn-close').addEventListener('click', closeSheet);
-$('scrim').addEventListener('click', closeSheet);
+$('scrim').addEventListener('click', () => { if (bagOpen()) closeBag(); else closeSheet(); });
 
 $('btn-reset').addEventListener('click', () => { $('reset-confirm').hidden = false; });
 $('reset-no').addEventListener('click', () => { $('reset-confirm').hidden = true; });
@@ -591,6 +602,136 @@ bindSetting('opt-filter', 'filter');
 bindSetting('opt-scale', 'scale');
 bindSetting('opt-touch', 'touch');
 bindSetting('opt-ff', 'ff', Number);
+
+// ------------------------------------------------------------ bag editor --
+let bagPocket = 'items';
+let bagWasPaused = false;
+
+function bagOpen() { return !$('bag-sheet').hidden; }
+
+function openBag() {
+  if (!bagEditor || !bagEditor.supported) return;
+  closeSheet();
+  bagWasPaused = paused;
+  paused = true;
+  updatePauseUI();
+  $('bag-sheet').hidden = false;
+  $('scrim').hidden = false;
+  renderBag();
+  $('bag-close').focus();
+}
+
+function closeBag() {
+  $('bag-sheet').hidden = true;
+  $('scrim').hidden = true;
+  if (!bagWasPaused && !pendingResume) {
+    paused = false;
+    lastTime = performance.now();
+    acc = 0;
+  }
+  updatePauseUI();
+}
+
+function renderBag() {
+  const bag = bagEditor.read();
+  $('bag-body').hidden = !bag;
+  if (!bag) {
+    $('bag-status').textContent = "The bag isn't loaded yet. Continue your saved game (or start a new one) and get to where you can walk around, then open this again.";
+    return;
+  }
+  $('bag-status').textContent = 'The game is paused while you edit. Save in the game afterwards to keep your changes.';
+  if (document.activeElement !== $('bag-money')) $('bag-money').value = String(bag.money);
+  const tabs = $('bag-tabs');
+  tabs.textContent = '';
+  for (const p of bag.pockets) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'tab';
+    b.setAttribute('role', 'tab');
+    b.setAttribute('aria-selected', String(p.key === bagPocket));
+    b.textContent = `${p.label} (${p.slots.length})`;
+    b.addEventListener('click', () => { bagPocket = p.key; renderBag(); });
+    tabs.appendChild(b);
+  }
+  const pocket = bag.pockets.find((p) => p.key === bagPocket) || bag.pockets[0];
+  const list = $('bag-list');
+  list.textContent = '';
+  if (!pocket.slots.length) {
+    const e = document.createElement('div');
+    e.className = 'bag-empty';
+    e.textContent = `Nothing in ${pocket.label}. Add an item below.`;
+    list.appendChild(e);
+  }
+  for (const it of pocket.slots) {
+    const row = document.createElement('div');
+    row.className = 'bag-row';
+    const nm = document.createElement('span');
+    nm.className = 'nm';
+    nm.textContent = it.name;
+    const q = document.createElement('input');
+    q.className = 'qty';
+    q.type = 'number';
+    q.min = '0';
+    q.max = String(pocket.max);
+    q.inputMode = 'numeric';
+    q.value = String(it.qty);
+    q.setAttribute('aria-label', `${it.name} quantity`);
+    q.addEventListener('change', () => bagEdit(() => bagEditor.setQuantity(pocket.key, it.slot, clampQty(q.value, pocket.max))));
+    const x = document.createElement('button');
+    x.type = 'button';
+    x.className = 'x';
+    x.textContent = '×';
+    x.setAttribute('aria-label', `Remove ${it.name}`);
+    x.addEventListener('click', () => bagEdit(() => bagEditor.setQuantity(pocket.key, it.slot, 0), `Removed ${it.name}.`));
+    row.append(nm, q, x);
+    list.appendChild(row);
+  }
+  const sel = $('bag-add-item');
+  const prev = sel.value;
+  sel.textContent = '';
+  const options = bagEditor.itemsFor(pocket.key).slice().sort((a, b) => a.name.localeCompare(b.name));
+  for (const it of options) {
+    const o = document.createElement('option');
+    o.value = String(it.id);
+    o.textContent = it.name;
+    sel.appendChild(o);
+  }
+  if (prev && options.some((o) => String(o.id) === prev)) sel.value = prev;
+  const qty = $('bag-add-qty');
+  qty.max = String(pocket.max);
+  if (!qty.value || Number(qty.value) > pocket.max) qty.value = String(Math.min(pocket.max, 99));
+  $('bag-add').dataset.pocket = pocket.key;
+}
+
+function clampQty(v, max) {
+  const n = Math.floor(Number(v));
+  if (!Number.isFinite(n) || n < 0) return 0;
+  return Math.min(n, max);
+}
+
+function bagEdit(fn, msg = 'Updated. Save in the game to keep it.') {
+  try {
+    fn();
+    toast(msg);
+  } catch (err) {
+    toast(err.message || 'That change didn’t work.');
+  }
+  renderBag();
+}
+
+$('btn-bag').addEventListener('click', openBag);
+$('bag-close').addEventListener('click', closeBag);
+$('bag-add').addEventListener('click', () => {
+  const id = Number($('bag-add-item').value);
+  if (!id) return;
+  const pocket = $('bag-add').dataset.pocket;
+  const max = Number($('bag-add-qty').max) || 99;
+  const n = clampQty($('bag-add-qty').value, max) || 1;
+  const name = bagEditor.items[id].name;
+  bagEdit(() => bagEditor.addItem(pocket, id, n), `Added ${n} × ${name}. Save in the game to keep it.`);
+});
+$('bag-money').addEventListener('change', () => bagEdit(() => bagEditor.setMoney(clampQty($('bag-money').value, 999999))));
+$('bag-money-max').addEventListener('click', () => bagEdit(() => bagEditor.setMoney(999999)));
 
 // ------------------------------------------------------------ diagnostics --
 function hex(v) { return '0x' + (v >>> 0).toString(16); }

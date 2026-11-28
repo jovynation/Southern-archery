@@ -28,6 +28,26 @@ snapshot per game. A resume point is also stored automatically every 30 seconds
 and whenever the page is hidden, and offered the next time the game loads.
 Loading a state never overwrites your in-game save.
 
+## Bag editor (Pokémon)
+
+**Menu → Edit bag** opens an editor for the bag, the PC item storage and money
+in the English versions of Pokémon Ruby, Sapphire, Emerald, FireRed and
+LeafGreen. You can change any item's quantity, add items, remove items, and set
+your money. The game pauses while the editor is open.
+
+- Edits go straight into the game's memory. Save in the game afterwards to keep
+  them. If the game's own bag screen is open, close and reopen it to see a change.
+- Quantities are capped at the game's limits: 99 per bag slot (999 for berries)
+  in Ruby, Sapphire and Emerald, 999 in FireRed and LeafGreen, 999 in the PC,
+  and 1 for key items. Money tops out at ₽999,999.
+- Item names, pockets and prices are read from the ROM's own item table, and
+  the save layouts and quantity encryption come from the pret decompilations.
+- Tested in Emerald: edited items and money appear in the in-game Bag and on
+  the Trainer Card. FireRed/LeafGreen and Ruby/Sapphire use layouts verified
+  against the decompilations but haven't been run with a real cartridge. If the
+  bag in memory doesn't look valid, the editor shows nothing rather than
+  writing anything.
+
 ## What is emulated
 
 - **CPU**: ARM7TDMI interpreter, ARM and Thumb, including banked modes and the
@@ -64,7 +84,8 @@ node test/run.mjs game.gba 600 shot.png --keys=300:START:5   # headless run + sc
 `binutils-arm-none-eabi` are installed. That ROM checks interrupts,
 `VBlankIntrWait`, LZ77 decompression and DMA-fed FIFO audio. The other checks
 are the real-time clock, driven with the GPIO sequences Pokémon's clock driver
-uses, and save-state round trips.
+uses, save-state round trips, and the bag editor on a synthetic Emerald-shaped
+cartridge.
 
 Results at the time of writing: all of jsmolka's arm, thumb, memory, bios and
 save suites pass, as do the 50,000 randomized FuzzARM tests and every
@@ -111,5 +132,6 @@ src/timers.js   timers
 src/cart.js     save chips and real-time clock
 src/hle.js      BIOS replacement
 src/state.js    save states
+src/pokemon.js  bag, PC item and money editor for Gen 3 Pokémon
 web/            page template, input, audio output, storage
 ```

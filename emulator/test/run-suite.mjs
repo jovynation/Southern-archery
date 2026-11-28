@@ -22,7 +22,7 @@ if (!fs.existsSync(rom)) {
   }
 }
 
-const checks = ['check-rtc.mjs'];
+const checks = ['check-rtc.mjs', 'check-bag.mjs'];
 if (fs.existsSync(rom)) checks.unshift('check-irqsound.mjs', 'check-state.mjs');
 for (const c of checks) {
   console.log(`\n# ${c}`);
