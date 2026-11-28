@@ -379,8 +379,8 @@ export class APU {
     this.hpInL = l; this.hpInR = r;
     this.hpL = outL; this.hpR = outR;
     if (this.outLen < this.out.length) {
-      this.out[this.outLen++] = outL;
-      this.out[this.outLen++] = outR;
+      this.out[this.outLen++] = outL > 1 ? 1 : outL < -1 ? -1 : outL;
+      this.out[this.outLen++] = outR > 1 ? 1 : outR < -1 ? -1 : outR;
     }
   }
 

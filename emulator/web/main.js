@@ -3,6 +3,7 @@ import { AudioOut } from './audio.js';
 import * as store from './storage.js';
 import { makeZip, readZip, isZip } from './zip.js';
 import { bindTouchControls } from './touch.js';
+import { saveState, loadState } from '../src/state.js';
 
 const $ = (id) => document.getElementById(id);
 const FRAME_MS = (1000 * CYCLES_PER_FRAME) / CLOCK;
@@ -30,10 +31,12 @@ let ffToggle = false;
 let ffKey = false;
 let ffPad = false;
 let saveKey = '';
+let romFileName = '';
 let lastTime = performance.now();
 let acc = 0;
 let fps = 0, fpsFrames = 0, fpsTime = performance.now();
 let pendingImport = null;
+let pendingResume = null; // auto state offered on the resume card
 let downloadsCap = null;
 
 if (window.claude && typeof window.claude.use === 'function') {
@@ -238,6 +241,8 @@ async function startRom(bytes, name, persist) {
     return;
   }
   await persistSave();
+  if (loaded && !pendingResume) await store.putState(saveKey, 'auto', saveState(gba));
+  pendingResume = null;
   gba.loadROM(bytes);
   const cart = gba.cart;
   saveKey = `${cart.code}-${cart.title}`.replace(/[^\w-]/g, '_');
@@ -256,7 +261,21 @@ async function startRom(bytes, name, persist) {
   audio.clear();
   $('insert').hidden = true;
   document.body.classList.add('on');
+  romFileName = name;
   updateGameInfo(name);
+  const [auto, slot] = await Promise.all([store.getState(saveKey, 'auto'), store.getState(saveKey, 'slot1')]);
+  $('state-status').textContent = slot
+    ? `Save state from ${fmtTime(slot.created)}. Loading it doesn't change your in-game save.`
+    : "No save state yet. A save state freezes the whole game; it doesn't change your in-game save.";
+  if (auto && auto.version) {
+    pendingResume = auto;
+    paused = true;
+    $('resume-text').textContent = `You left off at ${fmtTime(auto.created)}.`;
+    $('resume-card').hidden = false;
+  } else {
+    pendingResume = null;
+    $('resume-card').hidden = true;
+  }
   updatePauseUI();
   if (persist) {
     store.putLastRom({ name, title: cart.title, code: cart.code, data: bytes, added: Date.now() });
@@ -282,7 +301,7 @@ function updateGameInfo(name) {
   $('info-code').textContent = c.code || '—';
   $('info-save').textContent = SAVE_LABELS[c.saveType] || c.saveType;
   $('info-rtc').textContent = c.hasRtc ? "Real-time clock, set from this device's time" : 'None';
-  for (const id of ['btn-pause', 'btn-ff', 'btn-reset', 'btn-export', 'btn-import']) $(id).disabled = false;
+  for (const id of ['btn-pause', 'btn-ff', 'btn-reset', 'btn-export', 'btn-import', 'btn-state-save', 'btn-state-load']) $(id).disabled = false;
 }
 
 $('btn-load').addEventListener('click', () => { audio.init(); $('rom-input').click(); });
@@ -343,13 +362,72 @@ async function persistSave() {
 }
 
 setInterval(persistSave, 1000);
-window.addEventListener('pagehide', persistSave);
+window.addEventListener('pagehide', () => { persistSave(); saveResumePoint(); });
+
+// Resume point: a save state kept automatically so a closed or reloaded tab
+// can pick up exactly where it was.
+let lastResumeSave = 0;
+function saveResumePoint() {
+  if (!loaded || pendingResume) return;
+  lastResumeSave = Date.now();
+  try { store.putState(saveKey, 'auto', saveState(gba)); } catch { /* ignore */ }
+}
+setInterval(() => {
+  if (loaded && !paused && !pendingResume && Date.now() - lastResumeSave > 30000) saveResumePoint();
+}, 5000);
+
+function finishResume(useState) {
+  const st = pendingResume;
+  pendingResume = null;
+  $('resume-card').hidden = true;
+  if (useState && st) {
+    try { loadState(gba, st); } catch (err) { toast(err.message); }
+  }
+  paused = false;
+  acc = 0;
+  lastTime = performance.now();
+  audio.init();
+  audio.clear();
+  updatePauseUI();
+}
+$('resume-yes').addEventListener('click', () => finishResume(true));
+$('resume-no').addEventListener('click', () => finishResume(false));
+
+$('btn-state-save').addEventListener('click', async () => {
+  if (!loaded || pendingResume) return;
+  const st = saveState(gba);
+  const ok = await store.putState(saveKey, 'slot1', st);
+  if (ok) {
+    $('state-status').textContent = `Save state from ${fmtTime(st.created)}. Loading it doesn't change your in-game save.`;
+    toast('State saved.');
+  } else {
+    toast("This browser wouldn't store the state.");
+  }
+});
+
+$('btn-state-load').addEventListener('click', async () => {
+  if (!loaded) return;
+  const st = await store.getState(saveKey, 'slot1');
+  if (!st) { toast('No save state for this game yet.'); return; }
+  try {
+    if (pendingResume) { pendingResume = null; $('resume-card').hidden = true; paused = false; }
+    loadState(gba, st);
+    acc = 0;
+    lastTime = performance.now();
+    audio.clear();
+    closeSheet();
+    updatePauseUI();
+    toast(`Loaded state from ${fmtTime(st.created)}.`);
+  } catch (err) {
+    toast(err.message);
+  }
+});
 
 function safeName(s) { return (s || 'game').trim().replace(/[^\w-]+/g, '_') || 'game'; }
 
 $('btn-export').addEventListener('click', async () => {
   if (!loaded) return;
-  const base = safeName(gba.cart.title);
+  const base = safeName(gba.cart.title || romFileName.replace(/\.[^.]+$/, ''));
   const zip = makeZip([{ name: base + '.sav', data: gba.cart.save }]);
   const filename = base + '-save.zip';
   if (downloadsCap) {
@@ -419,7 +497,7 @@ $('import-yes').addEventListener('click', () => {
 
 // -------------------------------------------------------------- controls --
 function togglePause() {
-  if (!loaded) return;
+  if (!loaded || pendingResume) return;
   paused = !paused;
   autoPaused = false;
   if (!paused) { lastTime = performance.now(); acc = 0; audio.init(); }
@@ -427,7 +505,7 @@ function togglePause() {
 }
 
 function updatePauseUI() {
-  $('paused-badge').hidden = !paused || !loaded;
+  $('paused-badge').hidden = !paused || !loaded || !!pendingResume;
   $('pause-lbl').textContent = paused ? 'Resume' : 'Pause';
   $('btn-pause').setAttribute('aria-label', paused ? 'Resume' : 'Pause');
   $('pause-icon').innerHTML = paused
@@ -448,6 +526,7 @@ window.addEventListener('pointerdown', () => { if (loaded && audio.ctx && !audio
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
     persistSave();
+    saveResumePoint();
     if (loaded && !paused) { paused = true; autoPaused = true; updatePauseUI(); }
   } else if (autoPaused) {
     paused = false;

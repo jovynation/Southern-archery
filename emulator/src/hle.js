@@ -30,6 +30,7 @@ export class HLE {
   constructor(gba) {
     this.gba = gba;
     this.warned = new Set();
+    this.waiting = false; // an IntrWait is in progress and will be re-executed
   }
 
   swi(n) {
@@ -87,15 +88,16 @@ export class HLE {
     gba.writeIME(1);
     const idx = 0x7ff8 >> 1;
     let biosIF = bus.iwram16[idx];
-    if (discard) {
+    if (discard && !this.waiting) {
       biosIF &= ~flags;
       bus.iwram16[idx] = biosIF;
-      cpu.r[0] = 0;
     }
     if (biosIF & flags) {
       bus.iwram16[idx] = biosIF & ~flags;
+      this.waiting = false;
       return;
     }
+    this.waiting = true;
     // Re-execute this SWI once the interrupt handler has run.
     cpu.pc = cpu.pc - (cpu.T ? 2 : 4);
     gba.halt();

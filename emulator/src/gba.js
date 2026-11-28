@@ -51,6 +51,7 @@ export class GBA {
     this.dma.reset();
     this.timers.reset();
     this.cart.resetState();
+    this.hle.waiting = false;
     this.IE = 0; this.IF = 0; this.IME = 0;
     this.sioNext = Infinity;
     const io = this.bus.io;

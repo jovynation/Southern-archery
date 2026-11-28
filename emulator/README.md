@@ -1,0 +1,87 @@
+# Pocket32
+
+A Game Boy Advance emulator that runs in the browser. You load a ROM from your
+own device; it is never uploaded anywhere. No BIOS file is needed.
+
+## Use it
+
+Open `dist/index.html` in a browser (or host it anywhere as a static file) and
+choose **Load ROM**. `.gba` files and `.zip` files containing one both work.
+
+| Control      | Keyboard        | Touch / gamepad                  |
+|--------------|-----------------|----------------------------------|
+| D-pad        | Arrow keys      | On-screen pad / D-pad, left stick |
+| A / B        | X / Z           | On-screen A, B / east, south     |
+| L / R        | A / S           | On-screen L, R / bumpers         |
+| Start        | Enter           | On-screen Start / Start          |
+| Select       | Backspace       | On-screen Select / Back          |
+| Fast-forward | hold Space      | ⏩ button / right trigger         |
+| Pause        | P               | Pause button                     |
+
+**Saves.** In-game saves are written to the browser's IndexedDB (with a
+localStorage copy) about a second after the game saves. Use **Menu → Export
+save** to download a `.zip` holding a standard `.sav` file, which other
+emulators (mGBA, etc.) can read; **Import save** accepts `.sav` or `.zip`.
+
+**Save states and resume.** **Menu → Save state / Load state** keeps one
+snapshot per game. A resume point is also stored automatically every 30 seconds
+and whenever the page is hidden, and offered the next time the game loads.
+Loading a state never overwrites your in-game save.
+
+## What is emulated
+
+- **CPU**: ARM7TDMI interpreter, ARM and Thumb, including banked modes and the
+  ARMv4 edge cases (empty register lists, unaligned loads, base write-back).
+- **Graphics**: scanline renderer for modes 0–5, affine backgrounds, regular
+  and affine sprites, windows (including the object window), alpha blending,
+  brightness effects and mosaic.
+- **Sound**: both square channels (with sweep), the wave channel, noise, and
+  the two DMA sound FIFOs driven by timers 0/1.
+- **System**: DMA (immediate, VBlank, HBlank, sound FIFO), four timers with
+  cascade, interrupts, halt, wait-state timing, keypad interrupt, and a serial
+  port that behaves like an unplugged link cable.
+- **BIOS**: high-level emulation of the BIOS calls, including IntrWait,
+  division, square root, arctangent, CpuSet, affine setup, and the LZ77,
+  Huffman, RLE and diff decompressors.
+- **Cartridge**: SRAM, Flash 64 KB, Flash 128 KB (bank switching), EEPROM, and
+  the Seiko S-3511 real-time clock used by Pokémon Ruby, Sapphire and Emerald.
+  The save type is detected from the library strings inside the ROM.
+
+Not emulated: link cable and wireless adapter play, the GB Player rumble, solar
+and tilt sensors, cycle-exact prefetch timing, and self-modifying code inside
+the CPU pipeline. The Classic NES Series ports depend on that last one.
+
+## Develop
+
+```sh
+npm run build                     # bundles to dist/ (uses esbuild via npx)
+npm test                          # in-repo hardware tests
+GBA_TESTS_DIR=../gba-tests npm test   # also run github.com/jsmolka/gba-tests
+node test/run.mjs game.gba 600 shot.png --keys=300:START:5   # headless run + screenshot
+```
+
+`npm test` builds `test/hw/irqsound.gba` from assembly when `python3` and
+`binutils-arm-none-eabi` are installed. That ROM checks interrupts,
+`VBlankIntrWait`, LZ77 decompression and DMA-fed FIFO audio. The other checks
+are the real-time clock, driven with the GPIO sequences Pokémon's clock driver
+uses, and save-state round trips.
+
+Results at the time of writing: all of jsmolka's arm, thumb, memory, bios and
+save suites pass, as do the 50,000 randomized FuzzARM tests and every
+ARMWrestler page.
+
+### Layout
+
+```
+src/cpu.js      ARM7TDMI interpreter
+src/bus.js      memory map and access timing
+src/gba.js      I/O registers, interrupts, scheduler
+src/ppu.js      graphics
+src/apu.js      sound
+src/dma.js      DMA channels
+src/timers.js   timers
+src/cart.js     save chips and real-time clock
+src/hle.js      BIOS replacement
+src/state.js    save states
+web/            page template, input, audio output, storage
+```

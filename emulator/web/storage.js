@@ -8,11 +8,12 @@ function openDB() {
   if (dbPromise) return dbPromise;
   dbPromise = new Promise((resolve) => {
     try {
-      const req = indexedDB.open(DB_NAME, 1);
+      const req = indexedDB.open(DB_NAME, 2);
       req.onupgradeneeded = () => {
         const db = req.result;
         if (!db.objectStoreNames.contains('saves')) db.createObjectStore('saves');
         if (!db.objectStoreNames.contains('roms')) db.createObjectStore('roms');
+        if (!db.objectStoreNames.contains('states')) db.createObjectStore('states');
       };
       req.onsuccess = () => resolve(req.result);
       req.onerror = () => resolve(null);
@@ -89,6 +90,18 @@ export async function putLastRom(rec) {
 
 export async function forgetLastRom() {
   return tx('roms', 'readwrite', (s) => s.delete('last'));
+}
+
+export async function getState(key, slot) {
+  return (await tx('states', 'readonly', (s) => s.get(`${key}:${slot}`))) || null;
+}
+
+export async function putState(key, slot, state) {
+  return tx('states', 'readwrite', (s) => s.put(state, `${key}:${slot}`));
+}
+
+export async function deleteState(key, slot) {
+  return tx('states', 'readwrite', (s) => s.delete(`${key}:${slot}`));
 }
 
 export function loadSettings() {

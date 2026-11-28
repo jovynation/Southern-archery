@@ -289,6 +289,14 @@ textarea#diag { width: 100%; height: 120px; font: 11px var(--font-mono); border-
               <button class="ghost" id="btn-resume" type="button" hidden></button>
             </div>
           </div>
+          <div class="insert" id="resume-card" hidden>
+            <h2>Welcome back</h2>
+            <p id="resume-text">You have a resume point for this game.</p>
+            <div class="row">
+              <button class="primary" id="resume-yes" type="button">Continue</button>
+              <button class="ghost" id="resume-no" type="button">Start from title screen</button>
+            </div>
+          </div>
           <div class="paused-badge" id="paused-badge" hidden>PAUSED</div>
           <button class="sound-chip" id="sound-chip" type="button" hidden>Tap for sound</button>
         </div>
@@ -359,6 +367,16 @@ textarea#diag { width: 100%; height: 120px; font: 11px var(--font-mono); border-
       <div class="btn-row"><button class="btn warn" id="import-yes" type="button">Replace and restart</button><button class="btn" id="import-no" type="button">Cancel</button></div>
     </div>
     <p class="note">Browser storage can be cleared by the browser or private windows. Export a backup after long sessions.</p>
+  </section>
+
+  <section>
+    <h3>Save states</h3>
+    <p class="note" id="state-status">A save state freezes the whole game, mid-battle or mid-menu. It doesn't change your in-game save.</p>
+    <div class="btn-row">
+      <button class="btn" id="btn-state-save" type="button" disabled>Save state</button>
+      <button class="btn" id="btn-state-load" type="button" disabled>Load state</button>
+    </div>
+    <p class="note">A resume point is also kept automatically whenever you leave this page.</p>
   </section>
 
   <section>
