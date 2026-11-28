@@ -1,0 +1,475 @@
+<title>Pocket32</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* Layout: one-screen handheld. Screen in a dark bezel; touch pads flank it in
+   landscape and sit under it in portrait; a settings sheet slides over. */
+:root {
+  --bg: #e3e6e9;
+  --bg-2: #d3d8dc;
+  --panel: #f4f6f7;
+  --ink: #161b1f;
+  --muted: #56616a;
+  --line: #c2c8cd;
+  --bezel: #1b2024;
+  --bezel-ink: #8a959c;
+  --lcd: #0f1416;
+  --btn: #2a3035;
+  --btn-hi: #3a4248;
+  --btn-ink: #e8ecef;
+  --accent: #e0952a;
+  --accent-ink: #241604;
+  --danger: #b3412e;
+  --shadow: 0 1px 0 rgba(255,255,255,.55) inset, 0 2px 0 rgba(0,0,0,.18);
+  --font-display: "Chakra Petch", "Rajdhani", "Segoe UI", system-ui, sans-serif;
+  --font-body: "IBM Plex Sans", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #14181b; --bg-2: #1c2125; --panel: #1b2024; --ink: #e5e9ec; --muted: #8e99a1;
+    --line: #2b3237; --bezel: #090b0c; --bezel-ink: #66727a; --lcd: #050707;
+    --btn: #2d3439; --btn-hi: #3b444a; --btn-ink: #e5e9ec; --accent: #efaa45; --accent-ink: #241604;
+    --danger: #e0715d; --shadow: 0 1px 0 rgba(255,255,255,.06) inset, 0 2px 0 rgba(0,0,0,.5);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #14181b; --bg-2: #1c2125; --panel: #1b2024; --ink: #e5e9ec; --muted: #8e99a1;
+  --line: #2b3237; --bezel: #090b0c; --bezel-ink: #66727a; --lcd: #050707;
+  --btn: #2d3439; --btn-hi: #3b444a; --btn-ink: #e5e9ec; --accent: #efaa45; --accent-ink: #241604;
+  --danger: #e0715d; --shadow: 0 1px 0 rgba(255,255,255,.06) inset, 0 2px 0 rgba(0,0,0,.5);
+  color-scheme: dark;
+}
+
+html, body { height: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 14px;
+  line-height: 1.45;
+  overflow: hidden;
+  box-sizing: border-box;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  -webkit-tap-highlight-color: transparent;
+}
+*, *::before, *::after { box-sizing: inherit; }
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.app {
+  height: 100%;
+  max-width: 1180px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-block: 10px;
+}
+
+/* ---- top bar ---- */
+.bar { display: flex; align-items: center; gap: 10px; min-height: 40px; }
+.brand { display: flex; align-items: baseline; gap: 8px; margin-right: auto; min-width: 0; }
+.brand b {
+  font-family: var(--font-display); font-weight: 600; font-size: 19px; letter-spacing: .06em;
+  text-transform: uppercase;
+}
+.brand span { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.meter {
+  font-family: var(--font-mono); font-size: 12px; color: var(--muted);
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+@media (max-width: 560px) { .meter { display: none; } }
+.icon-btn {
+  display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 11px;
+  border-radius: 9px; border: 1px solid var(--line); background: var(--panel);
+  cursor: pointer; font-size: 13px; font-weight: 500;
+}
+.icon-btn svg { width: 16px; height: 16px; fill: currentColor; flex: none; }
+.icon-btn[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
+.icon-btn:disabled { opacity: .45; cursor: default; }
+.icon-btn .lbl { display: none; }
+@media (min-width: 720px) { .icon-btn .lbl { display: inline; } }
+
+/* ---- stage ---- */
+.stage {
+  flex: 1; min-height: 0;
+  display: grid;
+  grid-template-columns: 1fr;
+  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-areas: "screen" "legend";
+  gap: 14px;
+}
+.touch .stage {
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-areas: "screen screen" "left right";
+}
+@media (orientation: landscape) {
+  .touch .stage {
+    grid-template-columns: minmax(140px, 1fr) minmax(0, 3fr) minmax(140px, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    grid-template-areas: "left screen right";
+    align-items: center;
+  }
+}
+.screen-cell { grid-area: screen; min-height: 0; min-width: 0; display: grid; place-items: center; }
+@media (orientation: portrait) { .touch .screen-cell { place-items: start center; } }
+.bezel {
+  background: var(--bezel);
+  border-radius: 14px 14px 30px 14px;
+  padding: 14px 14px 8px;
+  box-shadow: 0 10px 30px rgba(0,0,0,.18);
+  display: flex; flex-direction: column; gap: 8px;
+  max-width: 100%;
+}
+.lcd { position: relative; background: var(--lcd); line-height: 0; border-radius: 2px; overflow: hidden; }
+canvas#screen { display: block; width: 240px; height: 160px; image-rendering: pixelated; image-rendering: crisp-edges; }
+.smooth canvas#screen { image-rendering: auto; }
+.bezel-label {
+  display: flex; align-items: center; gap: 8px; color: var(--bezel-ink);
+  font-family: var(--font-display); font-size: 11px; letter-spacing: .14em; text-transform: uppercase;
+  width: 0; min-width: 100%; /* never widens the bezel beyond the screen */
+}
+.bezel-label > span:not(.led) { white-space: nowrap; flex: none; }
+.led { width: 7px; height: 7px; border-radius: 50%; background: #3a2a14; flex: none; transition: background .2s, box-shadow .2s; }
+.on .led { background: var(--accent); box-shadow: 0 0 8px var(--accent); }
+.bezel-label .game { flex: 1 1 auto !important; min-width: 0; text-align: right; margin-left: auto; font-family: var(--font-mono); letter-spacing: .02em; text-transform: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ---- empty state ---- */
+.insert {
+  position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 10px; padding: 12px; text-align: center; line-height: 1.4;
+  color: #e9edf0; background: radial-gradient(120% 90% at 50% 20%, rgba(224,149,42,.16), rgba(0,0,0,0) 60%);
+}
+.insert h2 { margin: 0; font-family: var(--font-display); font-size: clamp(15px, 2.4vw, 22px); letter-spacing: .08em; text-transform: uppercase; font-weight: 600; }
+.insert p { margin: 0; font-size: 12px; color: #a9b4bb; max-width: 34ch; }
+.insert .row { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+.primary {
+  height: 40px; padding: 0 16px; border-radius: 10px; border: 0; cursor: pointer; font-weight: 600;
+  background: var(--accent); color: var(--accent-ink);
+}
+.ghost {
+  height: 40px; padding: 0 14px; border-radius: 10px; cursor: pointer; font-weight: 500;
+  background: rgba(255,255,255,.08); color: #e9edf0; border: 1px solid rgba(255,255,255,.18);
+  max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.drop .lcd { outline: 2px dashed var(--accent); outline-offset: 4px; }
+.paused-badge {
+  position: absolute; top: 8px; left: 8px; padding: 3px 8px; border-radius: 6px; line-height: 1.4;
+  background: rgba(0,0,0,.65); color: #fff; font: 500 11px var(--font-mono); letter-spacing: .06em;
+}
+.sound-chip {
+  position: absolute; right: 8px; bottom: 8px; line-height: 1.4; border: 0; cursor: pointer;
+  padding: 5px 10px; border-radius: 8px; background: var(--accent); color: var(--accent-ink); font-weight: 600; font-size: 12px;
+}
+
+/* ---- keyboard legend (no touch) ---- */
+.legend { grid-area: legend; display: flex; flex-wrap: wrap; gap: 6px 14px; justify-content: center; color: var(--muted); font-size: 12px; }
+.touch .legend { display: none; }
+.legend span { display: inline-flex; align-items: center; gap: 5px; }
+kbd {
+  font: 500 11px var(--font-mono); padding: 1px 6px; border-radius: 5px; border: 1px solid var(--line);
+  background: var(--panel); color: var(--ink); box-shadow: 0 1px 0 var(--line);
+}
+
+/* ---- touch pads ---- */
+.pad { display: none; }
+.touch .pad { display: grid; gap: 14px; align-content: center; justify-items: center; touch-action: none; user-select: none; -webkit-user-select: none; }
+.pad-left { grid-area: left; }
+.pad-right { grid-area: right; }
+.shoulder {
+  width: min(140px, 100%); height: 34px; border-radius: 10px 10px 6px 6px; border: 0;
+  background: var(--btn); color: var(--btn-ink); font: 600 13px var(--font-display); letter-spacing: .1em;
+  box-shadow: var(--shadow); touch-action: none;
+}
+.dpad { position: relative; width: 136px; height: 136px; touch-action: none; }
+.dpad::before, .dpad::after {
+  content: ""; position: absolute; background: var(--btn); border-radius: 8px; box-shadow: var(--shadow);
+}
+.dpad::before { left: 34%; right: 34%; top: 0; bottom: 0; }
+.dpad::after { top: 34%; bottom: 34%; left: 0; right: 0; }
+.dpad i { position: absolute; z-index: 1; width: 0; height: 0; border: 7px solid transparent; opacity: .55; pointer-events: none; }
+.dpad .up { left: calc(50% - 7px); top: 8px; border-bottom-color: var(--btn-ink); border-top-width: 0; }
+.dpad .down { left: calc(50% - 7px); bottom: 8px; border-top-color: var(--btn-ink); border-bottom-width: 0; }
+.dpad .left { top: calc(50% - 7px); left: 8px; border-right-color: var(--btn-ink); border-left-width: 0; }
+.dpad .right { top: calc(50% - 7px); right: 8px; border-left-color: var(--btn-ink); border-right-width: 0; }
+.dpad.d-up .up, .dpad.d-down .down, .dpad.d-left .left, .dpad.d-right .right { opacity: 1; border-bottom-color: var(--accent); }
+.dpad.d-down .down { border-top-color: var(--accent); border-bottom-color: transparent; }
+.dpad.d-left .left { border-right-color: var(--accent); border-bottom-color: transparent; }
+.dpad.d-right .right { border-left-color: var(--accent); border-bottom-color: transparent; }
+.face { position: relative; width: 150px; height: 120px; }
+.face button {
+  position: absolute; width: 62px; height: 62px; border-radius: 50%; border: 0; touch-action: none;
+  font: 600 18px var(--font-display); box-shadow: var(--shadow);
+}
+.face .a { right: 0; top: 4px; background: var(--accent); color: var(--accent-ink); }
+.face .b { left: 0; bottom: 4px; background: var(--btn); color: var(--btn-ink); }
+.face .ab {
+  left: 50%; top: 50%; width: 30px; height: 30px; transform: translate(-50%, -50%);
+  background: transparent; box-shadow: none; color: transparent;
+}
+.pill-row { display: flex; gap: 18px; }
+.pill {
+  display: flex; flex-direction: column; align-items: center; gap: 4px; border: 0; background: none; padding: 0;
+  color: var(--muted); font: 600 10px var(--font-display); letter-spacing: .12em; text-transform: uppercase; touch-action: none;
+}
+.pill::before { content: ""; width: 46px; height: 14px; border-radius: 8px; background: var(--btn); box-shadow: var(--shadow); }
+.down { filter: brightness(1.35); transform: translateY(1px); }
+.pill.down { filter: none; color: var(--accent); }
+.pill.down::before { background: var(--btn-hi); }
+
+/* ---- settings sheet ---- */
+.scrim { position: fixed; inset: 0; background: rgba(0,0,0,.35); z-index: 20; }
+.sheet {
+  position: fixed; z-index: 21; top: 0; right: 0; bottom: 0; width: min(380px, 100%);
+  background: var(--panel); border-left: 1px solid var(--line);
+  padding: calc(env(safe-area-inset-top, 0px) + 16px) max(18px, env(safe-area-inset-right, 0px)) calc(env(safe-area-inset-bottom, 0px) + 18px) 18px;
+  overflow-y: auto; display: flex; flex-direction: column; gap: 18px;
+}
+.sheet header { display: flex; align-items: center; justify-content: space-between; }
+.sheet h2 { margin: 0; font: 600 16px var(--font-display); letter-spacing: .08em; text-transform: uppercase; }
+.sheet section { display: flex; flex-direction: column; gap: 10px; padding-top: 14px; border-top: 1px solid var(--line); }
+.sheet h3 { margin: 0; font: 600 11px var(--font-display); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+.kv { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; font-size: 13px; }
+.kv dt { color: var(--muted); }
+.kv dd { margin: 0; font-family: var(--font-mono); font-size: 12px; overflow-wrap: anywhere; }
+.btn-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.btn {
+  height: 36px; padding: 0 12px; border-radius: 9px; border: 1px solid var(--line); background: var(--bg);
+  cursor: pointer; font-weight: 500; font-size: 13px;
+}
+.btn.warn { color: var(--danger); }
+.btn:disabled { opacity: .45; cursor: default; }
+.field { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 13px; }
+.field select, .field input[type="range"] { min-width: 0; }
+.field select { height: 32px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); padding: 0 8px; font: inherit; }
+.note { margin: 0; font-size: 12px; color: var(--muted); }
+.confirm { display: flex; flex-direction: column; gap: 8px; padding: 10px; border-radius: 10px; background: var(--bg); border: 1px solid var(--line); }
+.keys { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; font-size: 12px; color: var(--muted); align-items: center; }
+textarea#diag { width: 100%; height: 120px; font: 11px var(--font-mono); border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); padding: 8px; }
+
+.tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.tab {
+  height: 32px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg);
+  cursor: pointer; font-size: 12px; font-weight: 500;
+}
+.tab[aria-selected="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.bag-list { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.bag-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; align-items: center; padding: 8px 10px; border-top: 1px solid var(--line); }
+.bag-row:first-child { border-top: 0; }
+.bag-row .nm { font-family: var(--font-mono); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.qty { width: 74px; height: 32px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); padding: 0 8px; font: 500 13px var(--font-mono); font-variant-numeric: tabular-nums; }
+.x { width: 32px; height: 32px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--danger); cursor: pointer; font-size: 16px; line-height: 1; }
+.bag-empty { padding: 14px 10px; color: var(--muted); font-size: 12px; }
+.add-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; align-items: center; }
+.add-row select { min-width: 0; height: 36px; border-radius: 9px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); padding: 0 8px; font: 12px var(--font-mono); }
+.money-row { display: flex; align-items: center; gap: 8px; }
+.money-row .qty { width: 120px; }
+.money-row span { font-family: var(--font-mono); color: var(--muted); }
+
+.toast {
+  position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 18px); transform: translateX(-50%);
+  z-index: 30; max-width: calc(100% - 32px); padding: 9px 14px; border-radius: 10px;
+  background: var(--ink); color: var(--bg); font-size: 13px; box-shadow: 0 6px 20px rgba(0,0,0,.25);
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+
+<div class="app" id="app">
+  <header class="bar">
+    <div class="brand"><b>Pocket32</b><span id="subtitle">GBA emulator · runs on this device</span></div>
+    <span class="meter" id="meter" aria-live="off"></span>
+    <button class="icon-btn" id="btn-pause" type="button" disabled aria-label="Pause">
+      <svg viewBox="0 0 16 16" id="pause-icon"><rect x="3" y="2" width="3.5" height="12" rx="1"/><rect x="9.5" y="2" width="3.5" height="12" rx="1"/></svg><span class="lbl" id="pause-lbl">Pause</span>
+    </button>
+    <button class="icon-btn" id="btn-ff" type="button" disabled aria-pressed="false" aria-label="Fast-forward">
+      <svg viewBox="0 0 16 16"><path d="M1 3l6.5 5L1 13zM8 3l6.5 5L8 13z"/></svg><span class="lbl" id="ff-lbl">Fast ×3</span>
+    </button>
+    <button class="icon-btn" id="btn-menu" type="button" aria-label="Menu">
+      <svg viewBox="0 0 16 16"><rect x="1" y="3" width="14" height="2" rx="1"/><rect x="1" y="7" width="14" height="2" rx="1"/><rect x="1" y="11" width="14" height="2" rx="1"/></svg><span class="lbl">Menu</span>
+    </button>
+  </header>
+
+  <main class="stage" id="stage">
+    <div class="screen-cell" id="screen-cell">
+      <div class="bezel" id="bezel">
+        <div class="lcd" id="lcd">
+          <canvas id="screen" width="240" height="160"></canvas>
+          <div class="insert" id="insert">
+            <h2>Insert cartridge</h2>
+            <p>Choose a .gba file (or a .zip containing one). It stays on this device and is never uploaded.</p>
+            <div class="row">
+              <button class="primary" id="btn-load" type="button">Load ROM</button>
+              <button class="ghost" id="btn-resume" type="button" hidden></button>
+            </div>
+          </div>
+          <div class="insert" id="resume-card" hidden>
+            <h2>Welcome back</h2>
+            <p id="resume-text">You have a resume point for this game.</p>
+            <div class="row">
+              <button class="primary" id="resume-yes" type="button">Continue</button>
+              <button class="ghost" id="resume-no" type="button">Start from title screen</button>
+            </div>
+          </div>
+          <div class="paused-badge" id="paused-badge" hidden>PAUSED</div>
+          <button class="sound-chip" id="sound-chip" type="button" hidden>Tap for sound</button>
+        </div>
+        <div class="bezel-label"><span class="led"></span><span>Pocket32 · 240×160</span><span class="game" id="bezel-game"></span></div>
+      </div>
+    </div>
+
+    <div class="pad pad-left" id="pad-left">
+      <button class="shoulder" data-key="L" type="button" aria-label="L button">L</button>
+      <div class="dpad" data-dpad aria-label="Directional pad"><i class="up"></i><i class="down"></i><i class="left"></i><i class="right"></i></div>
+      <div class="pill-row"><button class="pill" data-key="SELECT" type="button">Select</button></div>
+    </div>
+    <div class="pad pad-right" id="pad-right">
+      <button class="shoulder" data-key="R" type="button" aria-label="R button">R</button>
+      <div class="face">
+        <button class="b" data-key="B" type="button">B</button>
+        <button class="ab" data-key="A+B" type="button" aria-label="A and B together">AB</button>
+        <button class="a" data-key="A" type="button">A</button>
+      </div>
+      <div class="pill-row"><button class="pill" data-key="START" type="button">Start</button></div>
+    </div>
+
+    <div class="legend" id="legend">
+      <span><kbd>↑↓←→</kbd> D-pad</span>
+      <span><kbd>X</kbd> A</span>
+      <span><kbd>Z</kbd> B</span>
+      <span><kbd>A</kbd> L</span>
+      <span><kbd>S</kbd> R</span>
+      <span><kbd>Enter</kbd> Start</span>
+      <span><kbd>Backspace</kbd> Select</span>
+      <span><kbd>Space</kbd> hold to fast-forward</span>
+      <span><kbd>P</kbd> pause</span>
+    </div>
+  </main>
+</div>
+
+<div class="scrim" id="scrim" hidden></div>
+<aside class="sheet" id="sheet" hidden aria-label="Settings">
+  <header><h2>Menu</h2><button class="btn" id="btn-close" type="button">Close</button></header>
+
+  <section>
+    <h3>Game</h3>
+    <dl class="kv">
+      <dt>Title</dt><dd id="info-title">No cartridge</dd>
+      <dt>Code</dt><dd id="info-code">—</dd>
+      <dt>Save chip</dt><dd id="info-save">—</dd>
+      <dt>Clock</dt><dd id="info-rtc">—</dd>
+    </dl>
+    <div class="btn-row">
+      <button class="btn" id="btn-load2" type="button">Load another ROM</button>
+      <button class="btn warn" id="btn-reset" type="button" disabled>Reset</button>
+    </div>
+    <div class="confirm" id="reset-confirm" hidden>
+      <span>Reset the game? Progress since your last in-game save will be lost.</span>
+      <div class="btn-row"><button class="btn warn" id="reset-yes" type="button">Reset game</button><button class="btn" id="reset-no" type="button">Keep playing</button></div>
+    </div>
+  </section>
+
+  <section>
+    <h3>Saves</h3>
+    <p class="note" id="save-status">In-game saves are kept in this browser automatically.</p>
+    <div class="btn-row">
+      <button class="btn" id="btn-export" type="button" disabled>Export save (.zip)</button>
+      <button class="btn" id="btn-import" type="button" disabled>Import save</button>
+    </div>
+    <div class="confirm" id="import-confirm" hidden>
+      <span id="import-msg">Replace the current save and restart the game?</span>
+      <div class="btn-row"><button class="btn warn" id="import-yes" type="button">Replace and restart</button><button class="btn" id="import-no" type="button">Cancel</button></div>
+    </div>
+    <p class="note">Browser storage can be cleared by the browser or private windows. Export a backup after long sessions.</p>
+  </section>
+
+  <section>
+    <h3>Bag editor</h3>
+    <p class="note" id="bag-note">Change item quantities and money in Pokémon Ruby, Sapphire, Emerald, FireRed and LeafGreen (English versions).</p>
+    <div class="btn-row"><button class="btn" id="btn-bag" type="button" disabled>Edit bag</button></div>
+  </section>
+
+  <section>
+    <h3>Save states</h3>
+    <p class="note" id="state-status">A save state freezes the whole game, mid-battle or mid-menu. It doesn't change your in-game save.</p>
+    <div class="btn-row">
+      <button class="btn" id="btn-state-save" type="button" disabled>Save state</button>
+      <button class="btn" id="btn-state-load" type="button" disabled>Load state</button>
+    </div>
+    <p class="note">A resume point is also kept automatically whenever you leave this page.</p>
+  </section>
+
+  <section>
+    <h3>Sound</h3>
+    <label class="field" for="vol">Volume <input type="range" id="vol" min="0" max="1" step="0.05" value="0.8"></label>
+    <label class="field" for="mute">Mute <input type="checkbox" id="mute"></label>
+  </section>
+
+  <section>
+    <h3>Display &amp; controls</h3>
+    <label class="field" for="opt-filter">Pixels
+      <select id="opt-filter"><option value="sharp">Sharp</option><option value="smooth">Smooth</option></select>
+    </label>
+    <label class="field" for="opt-scale">Scaling
+      <select id="opt-scale"><option value="fit">Fill space</option><option value="int">Whole-number steps</option></select>
+    </label>
+    <label class="field" for="opt-touch">On-screen buttons
+      <select id="opt-touch"><option value="auto">Auto</option><option value="on">Always</option><option value="off">Never</option></select>
+    </label>
+    <label class="field" for="opt-ff">Fast-forward speed
+      <select id="opt-ff"><option value="2">×2</option><option value="3">×3</option><option value="4">×4</option><option value="8">×8</option></select>
+    </label>
+    <div class="keys">
+      <kbd>↑↓←→</kbd><span>D-pad</span>
+      <kbd>X</kbd><span>A</span>
+      <kbd>Z</kbd><span>B</span>
+      <kbd>A</kbd><span>L</span>
+      <kbd>S</kbd><span>R</span>
+      <kbd>Enter</kbd><span>Start</span>
+      <kbd>Backspace</kbd><span>Select</span>
+      <kbd>Space</kbd><span>Hold to fast-forward</span>
+      <kbd>P</kbd><span>Pause / resume</span>
+    </div>
+    <p class="note">Game controllers work too: D-pad or left stick, east button for A, south for B, bumpers for L and R.</p>
+  </section>
+
+  <section>
+    <h3>Diagnostics</h3>
+    <p class="note">If a game misbehaves, copy this report and paste it into the chat.</p>
+    <div class="btn-row"><button class="btn" id="btn-diag" type="button">Copy report</button></div>
+    <textarea id="diag" readonly hidden aria-label="Diagnostics report"></textarea>
+  </section>
+</aside>
+
+<aside class="sheet" id="bag-sheet" hidden aria-label="Bag editor">
+  <header><h2>Bag</h2><button class="btn" id="bag-close" type="button">Done</button></header>
+  <p class="note" id="bag-status">The game is paused while you edit.</p>
+  <div id="bag-body">
+    <section>
+      <h3>Money</h3>
+      <div class="money-row"><span>₽</span><input class="qty" type="number" id="bag-money" min="0" max="999999" inputmode="numeric" aria-label="Money"><button class="btn" id="bag-money-max" type="button">Max</button></div>
+    </section>
+    <section>
+      <h3>Pockets</h3>
+      <div class="tabs" id="bag-tabs" role="tablist"></div>
+      <div class="bag-list" id="bag-list"></div>
+      <div class="add-row">
+        <select id="bag-add-item" aria-label="Item to add"></select>
+        <input class="qty" type="number" id="bag-add-qty" min="1" inputmode="numeric" aria-label="Quantity to add">
+        <button class="btn" id="bag-add" type="button">Add</button>
+      </div>
+      <p class="note">Changes go straight into the game. Save in the game afterwards to keep them. If the game's own bag screen is open, close and reopen it to see the change.</p>
+    </section>
+  </div>
+</aside>
+
+<div class="toast" id="toast" role="status" hidden></div>
+<input type="file" id="rom-input" hidden>
+<input type="file" id="save-input" hidden>
+<!--SCRIPT-->
